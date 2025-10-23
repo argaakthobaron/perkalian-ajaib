@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Petualangan Perkalian Ajaib</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load confetti-js for Yeay! animation -->
+    <script src="https://cdn.jsdelivr.net/npm/confetti-js@0.0.18/dist/index.min.js"></script>
+    <style>
+        /* Menggunakan font ceria dan mudah dibaca */
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Inter:wght@400;700&display=swap');
+        body {
+            font-family: 'Fredoka One', cursive; /* Font utama untuk judul dan game */
+        }
+        .text-fun {
+            font-family: 'Fredoka One', cursive;
+        }
+        /* Style untuk tombol interaktif */
+        .game-button {
+            transition: all 0.1s ease-in-out;
+            transform: scale(1);
+        }
+        .game-button:hover {
+            transform: scale(1.03);
+            box-shadow: 0 8px 15px rgba(0, 0, 0, 0.2);
+        }
+        .game-button:active {
+            transform: scale(0.98);
+        }
+        /* Canvas untuk Confetti */
+        #confetti-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 9999;
+            pointer-events: none;
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary': '#FFC0CB', /* Pastel Pink */
+                        'secondary': '#87CEFA', /* Pastel Blue */
+                        'accent': '#F0E68C', /* Pastel Yellow */
+                        'correct': '#A2E6A2', /* Pastel Green */
+                        'wrong': '#FFB6C1', /* Soft Red/Pink */
+                    },
+                    boxShadow: {
+                        'xl-fun': '0 15px 30px rgba(255, 105, 180, 0.4)',
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-primary min-h-screen p-4 flex flex-col items-center justify-center">
+
+    <!-- Confetti Canvas (for correct answer animation) -->
+    <canvas id="confetti-canvas"></canvas>
+
+    <!-- Main Game Container -->
+    <div id="game-container" class="w-full max-w-md bg-white rounded-3xl shadow-xl-fun p-6 sm:p-8 text-center border-4 border-secondary transition-all duration-300">
+
+        <!-- Title -->
+        <h1 class="text-3xl sm:text-4xl text-secondary mb-6 text-fun drop-shadow-lg">
+            Petualangan Perkalian Ajaib
+        </h1>
+
+        <!-- Score Display -->
+        <div id="score-display" class="mb-4 text-xl sm:text-2xl text-pink-500">
+            Skor: <span id="current-score">0</span>
+        </div>
+
+        <!-- Feedback Message -->
+        <div id="feedback-message" class="h-10 mb-6 text-lg sm:text-xl font-bold text-center text-red-500">
+            <!-- Pesan feedback muncul di sini -->
+        </div>
+        
+        <!-- === 1. Selection Screen === -->
+        <div id="selection-screen" class="screen">
+            <p class="text-xl sm:text-2xl mb-6 text-gray-700">Pilih angka perkalian yang ingin kamu latih:</p>
+            <div id="multiplier-buttons" class="grid grid-cols-5 gap-3">
+                <!-- Tombol angka 1 sampai 10 akan dibuat secara dinamis oleh JS -->
+            </div>
+        </div>
+
+        <!-- === 2. Game Screen === -->
+        <div id="game-screen" class="screen hidden">
+            <p class="text-lg text-gray-600 mb-4">Soal Perkalian:</p>
+            <div id="question-box" class="bg-accent text-white text-5xl sm:text-7xl p-4 sm:p-8 rounded-2xl mb-8 shadow-md transition-all duration-300 transform scale-100">
+                <!-- Soal muncul di sini -->
+            </div>
+            
+            <p class="text-lg text-gray-600 mb-4">Pilih Jawabanmu:</p>
+            <div id="answer-options" class="grid grid-cols-3 gap-4">
+                <!-- Pilihan jawaban muncul di sini -->
+            </div>
+        </div>
+
+        <!-- === 3. End Screen === -->
+        <div id="end-screen" class="screen hidden">
+            <h2 class="text-3xl text-pink-500 mb-4 text-fun">Selamat!</h2>
+            <p class="text-2xl text-gray-700 mb-8">Skor Akhirmu adalah: <span id="final-score" class="font-extrabold text-4xl text-secondary">0</span></p>
+            
+            <button onclick="resetGame()" class="game-button bg-green-500 text-white p-3 sm:p-4 rounded-xl text-xl sm:text-2xl font-bold w-full shadow-lg hover:bg-green-600">
+                ✨ Main Lagi ✨
+            </button>
+        </div>
+
+    </div>
+
+    <script>
+        // Objek untuk menyimpan status permainan
+        let gameState = {
+            score: 0,
+            currentMultiplier: null,
+            maxOperand: 10,
+            questionCount: 0,
+            totalQuestions: 10, // Menentukan jumlah total pertanyaan
+            confetti: null,
+            isProcessing: false, // Untuk mencegah klik ganda saat animasi berjalan
+        };
+
+        // DOM Elements
+        const screens = {
+            selection: document.getElementById('selection-screen'),
+            game: document.getElementById('game-screen'),
+            end: document.getElementById('end-screen'),
+        };
+        const elements = {
+            score: document.getElementById('current-score'),
+            finalScore: document.getElementById('final-score'),
+            multiplierButtons: document.getElementById('multiplier-buttons'),
+            questionBox: document.getElementById('question-box'),
+            answerOptions: document.getElementById('answer-options'),
+            feedbackMessage: document.getElementById('feedback-message'),
+        };
+
+        // --- Utility Functions ---
+
+        const showScreen = (screenId) => {
+            Object.values(screens).forEach(screen => screen.classList.add('hidden'));
+            screens[screenId].classList.remove('hidden');
+            elements.feedbackMessage.textContent = ''; // Bersihkan pesan feedback
+        };
+
+        const randomInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+
+        const shuffleArray = (array) => {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        };
+
+        const showFeedback = (isCorrect, message, duration = 1500) => {
+            elements.feedbackMessage.textContent = message;
+            elements.feedbackMessage.className = `h-10 mb-6 text-lg sm:text-xl font-bold text-center ${isCorrect ? 'text-correct' : 'text-wrong'}`;
+
+            if (isCorrect) {
+                // Tambahkan animasi ke question box
+                elements.questionBox.classList.add('animate-bounce');
+            }
+            
+            setTimeout(() => {
+                elements.feedbackMessage.textContent = '';
+                elements.questionBox.classList.remove('animate-bounce');
+            }, duration);
+        };
+        
+        const triggerConfetti = () => {
+             if (gameState.confetti) {
+                gameState.confetti.render(); // Start new render
+                setTimeout(() => gameState.confetti.clear(), 1000); // Clear after 1 second
+            } else {
+                 // Initialize confetti if not already
+                gameState.confetti = new ConfettiGenerator({
+                    target: 'confetti-canvas',
+                    max: 80,
+                    size: 1.5,
+                    props: ['square', 'triangle', 'line'],
+                    colors: [[165, 104, 255], [255, 105, 180], [255, 230, 0]],
+                    clock: 25,
+                    start_from_IE: true,
+                });
+                gameState.confetti.render();
+                setTimeout(() => gameState.confetti.clear(), 1000);
+            }
+        };
+
+
+        // --- Game Logic ---
+
+        const generateQuestion = () => {
+            const multiplier = gameState.currentMultiplier;
+            // Angka kedua (operand)
+            const operand = randomInt(1, gameState.maxOperand);
+            const correctAnswer = multiplier * operand;
+
+            // Buat dua jawaban salah yang unik dan mendekati jawaban benar
+            let wrongOptions = new Set();
+            while (wrongOptions.size < 2) {
+                // Generate kesalahan dalam rentang -5 hingga +5 (tapi tidak 0)
+                let deviation = randomInt(1, 5) * (Math.random() < 0.5 ? 1 : -1);
+                let wrongAnswer = correctAnswer + deviation;
+
+                // Pastikan jawaban salah > 0 dan bukan jawaban benar
+                if (wrongAnswer > 0 && wrongAnswer !== correctAnswer) {
+                    wrongOptions.add(wrongAnswer);
+                }
+            }
+
+            // Gabungkan jawaban benar dan salah
+            const options = [...wrongOptions, correctAnswer];
+            shuffleArray(options);
+
+            // Tampilkan soal
+            elements.questionBox.textContent = `${multiplier} x ${operand} = ?`;
+
+            // Tampilkan pilihan jawaban
+            elements.answerOptions.innerHTML = options.map(option => `
+                <button 
+                    onclick="checkAnswer(${option}, ${correctAnswer})" 
+                    class="game-button bg-secondary text-white p-3 sm:p-5 rounded-xl text-3xl sm:text-4xl font-bold shadow-md hover:bg-secondary/80 transform hover:scale-[1.05]"
+                    data-answer="${option}"
+                >
+                    ${option}
+                </button>
+            `).join('');
+            
+            // Tambahkan hitungan pertanyaan
+            gameState.questionCount++;
+        };
+
+        window.checkAnswer = (selectedAnswer, correctAnswer) => {
+             if (gameState.isProcessing) return;
+             gameState.isProcessing = true;
+
+             const button = document.querySelector(`[data-answer="${selectedAnswer}"]`);
+             
+             if (selectedAnswer === correctAnswer) {
+                // Jawaban Benar
+                gameState.score++;
+                elements.score.textContent = gameState.score;
+                
+                showFeedback(true, 'Yeay! Benar Sekali! 🌟');
+                triggerConfetti();
+
+                // Animasi tombol benar
+                button.classList.remove('bg-secondary');
+                button.classList.add('bg-correct', 'animate-pulse');
+
+             } else {
+                // Jawaban Salah
+                showFeedback(false, 'Coba lagi, kamu pasti bisa! 💪');
+
+                // Animasi tombol salah
+                button.classList.remove('bg-secondary');
+                button.classList.add('bg-wrong');
+             }
+
+             // Tunggu sebentar sebelum melanjutkan atau mengakhiri
+             setTimeout(() => {
+                 button.classList.remove('bg-correct', 'bg-wrong', 'animate-pulse');
+                 button.classList.add('bg-secondary'); // Kembalikan warna
+
+                 if (gameState.questionCount >= gameState.totalQuestions) {
+                     endGame();
+                 } else {
+                     generateQuestion();
+                 }
+                 gameState.isProcessing = false;
+             }, 1500);
+        };
+        
+        window.startGame = () => {
+            gameState.score = 0;
+            gameState.questionCount = 0;
+            elements.score.textContent = gameState.score;
+            showScreen('game');
+            generateQuestion();
+        };
+
+        window.selectMultiplier = (multiplier) => {
+            gameState.currentMultiplier = multiplier;
+            startGame();
+        };
+
+        const endGame = () => {
+            elements.finalScore.textContent = gameState.score;
+            showScreen('end');
+        };
+        
+        window.resetGame = () => {
+            gameState.score = 0;
+            gameState.currentMultiplier = null;
+            gameState.questionCount = 0;
+            elements.score.textContent = 0;
+            showScreen('selection');
+        };
+
+
+        // --- Initialization ---
+
+        const createMultiplierButtons = () => {
+            let buttonsHtml = '';
+            for (let i = 1; i <= 10; i++) {
+                buttonsHtml += `
+                    <button 
+                        onclick="selectMultiplier(${i})" 
+                        class="game-button bg-accent text-gray-800 p-3 rounded-xl text-xl font-bold shadow-md hover:bg-yellow-400/80"
+                    >
+                        x ${i}
+                    </button>
+                `;
+            }
+            elements.multiplierButtons.innerHTML = buttonsHtml;
+        };
+
+        window.onload = function() {
+            createMultiplierButtons();
+            showScreen('selection');
+        };
+    </script>
+</body>
+</html>
